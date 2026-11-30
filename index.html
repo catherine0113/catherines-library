@@ -601,7 +601,7 @@ function openBook(id){
     <label>Finished on<input type="date" id="fFin" value="${esc(b.finishedAt||today())}"></label>
     <label>Review<textarea id="fRev" placeholder="What stayed with you?">${esc(b.review||'')}</textarea></label>
     <div class="acts"><button class="btn pri" data-saverev>Save review</button>${(b.review||'').trim()?'<button class="btn ghost" data-revcancel>Cancel</button>':''}<button class="btn" data-reread>Read again</button></div>`}
-    ${reads.length>1?`<ul class="log">${reads.map((r,i)=>`<li>Read #${i+1}: ${esc(fmtDate(r.end))}${r.rating?` · ${r.rating}★`:''}</li>`).join('')}</ul>`:''}</div>`:''}
+    </div>`:''}
   <div class="sec"><h4>Notes &amp; quotes</h4>
     <div class="acts" style="margin-top:0"><label style="margin:0;width:110px">Page<input type="number" min="0" id="nPage" value=""></label>
     <label style="margin:0;flex:1">Type<select id="nKind"><option value="note">My note</option><option value="quote">Quote from the book</option></select></label></div>
