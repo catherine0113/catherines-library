@@ -171,6 +171,19 @@ textarea{resize:vertical;min-height:80px}
 .seg button{flex:1;border:0;background:none;border-radius:9px;padding:8px;min-height:40px;font-weight:600;font-size:15px}
 .seg button[aria-pressed=true]{background:light-dark(#fff,#3a3542);color:var(--wine);box-shadow:0 1px 4px #0002}
 .sec{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
+.refl h4{margin:0}
+.reflhead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.linkbtn{border:0;background:none;color:var(--mute);font:600 13px Cinzel,"Noto Serif TC",Georgia,serif;letter-spacing:.06em;padding:8px 4px;min-height:36px;cursor:pointer}
+.linkbtn:hover{color:var(--ink);text-decoration:underline}
+.rtb{display:flex;gap:6px;margin:10px 0 8px}
+.rtb button{width:44px;height:40px;border:1px solid var(--line);border-radius:10px;background:light-dark(#fff,#15131a);font:17px Georgia,serif;color:var(--ink)}
+.rtb button[aria-pressed=true]{background:var(--wineS);color:#fff;border-color:var(--wineS)}
+.rte{min-height:220px;max-height:55vh;overflow:auto;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:light-dark(#fff,#15131a);font:17px/1.75 "Noto Serif TC",Georgia,serif;outline:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.rte:focus{border-color:var(--grey);box-shadow:0 0 0 3px light-dark(#0000000f,#ffffff14)}
+.rte:empty::before{content:attr(data-ph);color:var(--mute);font-style:italic;pointer-events:none}
+.reflview{font:17px/1.85 "Noto Serif TC",Georgia,serif;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;padding:2px 0 0 16px;border-left:2px solid light-dark(#0000001f,#ffffff2e)}
+.reflview b{font-weight:700}.reflview u{text-underline-offset:3px}
+.reflmeta{margin-top:10px;font-style:italic}
 .sec h4{margin:0 0 8px;font-size:17px}
 .bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden;margin:8px 0}
 .bar i{display:block;height:100%;background:var(--wine)}
@@ -554,7 +567,9 @@ function openSheet(h){$('#sh').innerHTML=h;if(!dlg.open)dlg.showModal()}
 function closeSheet(){stopScan();dlg.close();openId=null}
 function starsHTML(v){return `<div class="stars" role="group" aria-label="Rating">${[1,2,3,4,5].map(i=>{const f=Math.max(0,Math.min(1,v-i+1));return `<span class="star"><span class="f" style="width:${f*100}%"></span><button data-rate="${i-.5}" aria-label="${i-.5} stars"></button><button data-rate="${i}" aria-label="${i} stars"></button></span>`}).join('')}</div>`}
 function notesHTML(ns){return ns.length?ns.map(n=>`<li><span class="pg">${n.page!=null?'p. '+esc(n.page):''}</span><span class="${n.kind==='quote'?'q':''}" style="white-space:pre-wrap">${esc(n.text)}</span><button class="del" data-delnote="${esc(n.id)}" aria-label="Delete note">×</button></li>`).join(''):'<li class="note">No notes yet</li>'}
+let reflFor=null;
 function openBook(id){
+  if(reflFor!==id){reflEditing=false;reflFor=id}
   const b=books[id];if(!b)return;openId=id;
   const notes=(b.notes||[]).slice().sort((a,c)=>(a.page??0)-(c.page??0));
   const reads=(b.reads||[]).filter(r=>r.end);
@@ -575,8 +590,45 @@ function openBook(id){
     <label>Text<textarea id="nText" placeholder="Write a thought, or copy a line worth keeping"></textarea></label>
     <div class="acts"><button class="btn pri" data-addnote>Add</button></div>
     <ul class="nl" style="margin-top:8px">${notesHTML(notes)}</ul></div>
+  ${b.status==='done'?reflectionHTML(b):''}
   <div class="acts" style="justify-content:space-between;margin-top:22px"><button class="btn ghost" data-edit>Edit details</button><button class="btn ghost" data-delbook style="color:var(--wine)">Delete book</button></div>`);
 }
+/* ---------- reading reflection: rich text (bold / italic / underline) ---------- */
+function cleanRich(html){
+  const box=document.createElement('div');box.innerHTML=String(html||'');
+  const out=document.createElement('div');
+  const walk=(src,dst)=>{for(const n of [...src.childNodes]){
+    if(n.nodeType===3){dst.appendChild(document.createTextNode(n.textContent));continue}
+    if(n.nodeType!==1)continue;
+    const tag=n.tagName.toLowerCase(),st=(n.getAttribute('style')||'').toLowerCase();
+    if(/^(script|style|template|iframe|object|svg|math|noscript)$/.test(tag))continue;
+    let el=null;
+    if(tag==='b'||tag==='strong'||/font-weight:\s*(bold|[6-9]00)/.test(st))el='b';
+    else if(tag==='i'||tag==='em'||/font-style:\s*italic/.test(st))el='i';
+    else if(tag==='u'||/text-decoration[^;]*underline/.test(st))el='u';
+    if(tag==='br'){dst.appendChild(document.createElement('br'));continue}
+    if(tag==='div'||tag==='p'){const d=document.createElement('div');walk(n,d);if(!d.childNodes.length)d.appendChild(document.createElement('br'));dst.appendChild(d);continue}
+    if(el){const e=document.createElement(el);walk(n,e);dst.appendChild(e)}else walk(n,dst);
+  }};
+  walk(box,out);
+  return out.innerHTML.replace(/^(<div><br><\/div>)+|(<div><br><\/div>)+$/g,'').trim();
+}
+const richEmpty=h=>!String(h||'').replace(/<[^>]*>/g,'').replace(/&nbsp;|\s/g,'');
+let reflEditing=false;
+function reflectionHTML(b){
+  const has=!richEmpty(b.reflection);
+  if(has&&!reflEditing)return `<div class="sec refl"><div class="reflhead"><h4>Reading reflection</h4><button class="linkbtn" data-refedit>Edit</button></div>
+    <div class="reflview">${cleanRich(b.reflection)}</div>${b.reflectionAt?`<p class="note reflmeta">Written ${esc(fmtDate(dayKey(b.reflectionAt)))}</p>`:''}</div>`;
+  return `<div class="sec refl"><h4>Reading reflection</h4>
+    <div class="rtb" role="toolbar" aria-label="Text style"><button type="button" data-fmt="bold" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="underline" aria-label="Underline"><u>U</u></button></div>
+    <div class="rte" id="reflEd" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Reading reflection" data-ph="How did this book change you? What will you remember?">${has?cleanRich(b.reflection):''}</div>
+    <div class="acts"><button class="btn pri" data-refsave>Save</button>${has?'<button class="btn ghost" data-refcancel>Cancel</button>':''}</div></div>`;
+}
+function syncFmt(){document.querySelectorAll('.rtb [data-fmt]').forEach(x=>{let on=false;try{on=document.queryCommandState(x.dataset.fmt)}catch(e){}x.setAttribute('aria-pressed',on)})}
+document.addEventListener('selectionchange',()=>{if($('#reflEd'))syncFmt()});
+document.addEventListener('mousedown',e=>{if(e.target.closest('.rtb [data-fmt]'))e.preventDefault()});
+document.addEventListener('keydown',e=>{if(!e.target.closest||!e.target.closest('#reflEd'))return;const k=e.key.toLowerCase();if((e.metaKey||e.ctrlKey)&&['b','i','u'].includes(k)){e.preventDefault();document.execCommand({b:'bold',i:'italic',u:'underline'}[k]);syncFmt()}});
+document.addEventListener('paste',e=>{if(!e.target.closest||!e.target.closest('#reflEd'))return;e.preventDefault();e.stopPropagation();const t=(e.clipboardData||window.clipboardData).getData('text/plain');document.execCommand('insertText',false,t)},true);
 function addSheet(prefill){
   openSheet(`<div class="sh-top"><h2>Add a book</h2><button class="x" data-close aria-label="Close">×</button></div>
   <form class="searchrow" id="sf"><input id="sq" type="search" placeholder="Title, author or ISBN — 中文也可以" aria-label="Search for a book" value="${esc(prefill||'')}" autofocus><button class="btn pri">Search</button></form>
@@ -697,6 +749,10 @@ document.addEventListener('click',e=>{
   if('rate' in d){b.rating=+d.rate;const r=(b.reads||[]).filter(x=>x.end).pop();if(r)r.rating=b.rating;persist();render();openBook(b.id);return}
   if('saverev' in d){b.review=$('#fRev').value;b.finishedAt=$('#fFin').value||today();const r=(b.reads||[]).filter(x=>x.end).pop();if(r){r.end=b.finishedAt;r.review=b.review}persist();render();toast('Review saved');return}
   if('reread' in d){b.progress=0;b.rating=0;b.review='';setStatus(b,'reading');persist();render();openBook(b.id);toast(`Starting read #${b.reads.length} — past reads are kept`);return}
+  if('fmt' in d){const ed=$('#reflEd');if(ed){ed.focus();document.execCommand(d.fmt);syncFmt()}return}
+  if('refedit' in d){reflEditing=true;openBook(b.id);setTimeout(()=>{const ed=$('#reflEd');if(ed){ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r)}},30);return}
+  if('refcancel' in d){reflEditing=false;openBook(b.id);return}
+  if('refsave' in d){const html=cleanRich($('#reflEd').innerHTML);b.reflection=richEmpty(html)?'':html;b.reflectionAt=b.reflection?Date.now():null;b.updatedAt=Date.now();reflEditing=false;persist();openBook(b.id);toast(b.reflection?'Reflection saved':'Reflection cleared');return}
   if('addnote' in d){const text=$('#nText').value.trim();if(!text)return $('#nText').focus();b.notes=b.notes||[];b.notes.push({id:uid(),page:$('#nPage').value===''?null:+$('#nPage').value,kind:$('#nKind').value,text,at:Date.now()});persist();openBook(b.id);toast('Note added');return}
   if('rmcover' in d){delete b.coverUrl;delete b.coverData;persist();render();openBook(b.id);return}
   if('findcover' in d)return coverPicker(b);
