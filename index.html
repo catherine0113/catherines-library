@@ -31,7 +31,8 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{color:var(--ink);font:16px/1.5 Cinzel,"Noto Serif TC",Georgia,serif;overflow-x:clip;min-height:100vh;background:var(--sky1)}
+body{color:var(--ink);font:16px/1.5 Cinzel,"Noto Serif TC",Georgia,serif;overflow-x:clip;min-height:100vh;background:#4a4440}
+html{background:#4a4440}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--brass);outline-offset:2px}
@@ -45,10 +46,12 @@ button{cursor:pointer}
 @media(max-width:440px){.ab{font-size:13px;letter-spacing:0;gap:5px;padding:10px 6px}.ab svg{width:17px;height:17px}}
 .ab:hover{background:light-dark(#fff,#2e2a36)}
 h1{margin:22px 0 22px;color:#fff;text-shadow:0 2px 10px #0006;display:flex;flex-direction:column;align-items:center;text-align:center;font-weight:400}
-#splash{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#5f5a55 url(bg-lounge-small.jpg) 50% 60%/cover no-repeat;transition:opacity .7s ease,visibility .7s;cursor:pointer}
-@media(min-width:701px){#splash{background-image:url(bg-lounge.jpg)}}
-#splash::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#00000059,#00000040 45%,#00000080)}
-#splash h1{position:relative;margin:0 0 6vh;color:#fff;text-shadow:0 2px 10px #0006}
+#splash{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#4a4440;transition:opacity .7s ease,visibility .7s;cursor:pointer}
+#splash .spbg{position:absolute;inset:0;background:url(bg-lounge-small.jpg) 50% 60%/cover no-repeat;opacity:0;transition:opacity .6s ease}
+#splash.ready .spbg{opacity:1}
+@media(min-width:701px){#splash .spbg{background-image:url(bg-lounge.jpg)}}
+#splash::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,#00000059,#00000040 45%,#00000080)}
+#splash h1{position:relative;z-index:2;margin:0 0 6vh;color:#fff;text-shadow:0 2px 10px #0006}
 #splash .t1,#splash .t2{opacity:0;will-change:transform,opacity}
 #splash.go .t1{animation:spIn 1.7s cubic-bezier(.16,.84,.24,1) both}
 #splash.go .t2{animation:spIn2 1.5s cubic-bezier(.16,.84,.24,1) .5s both}
@@ -56,8 +59,8 @@ h1{margin:22px 0 22px;color:#fff;text-shadow:0 2px 10px #0006;display:flex;flex-
 #splash.out{opacity:0;visibility:hidden}
 .flapwrap{position:fixed;inset:0;z-index:51;pointer-events:none;contain:strict}
 .flap{position:absolute;inset:0;will-change:clip-path}
-#splash{will-change:clip-path;contain:strict}
-body.splashing *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+#splash{will-change:clip-path}
+#scene{will-change:transform;transform:translateZ(0)}
 @keyframes spIn{from{opacity:0;transform:translate3d(0,70px,0) scale(.95)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
 @keyframes spIn2{from{opacity:0;transform:translate3d(0,40px,0) scaleX(1.25)}to{opacity:1;transform:translate3d(0,0,0) scaleX(1)}}
 @media(prefers-reduced-motion:reduce){#splash .t1,#splash .t2{animation:none!important;opacity:1}#splash{transition:none}}
@@ -223,7 +226,7 @@ textarea{resize:vertical;min-height:80px}
 </style>
 </head>
 <body>
-<div id="splash" role="img" aria-label="Catherine's Library"><h1 class="sp"><span class="t1">CATHERINE'S</span><span class="t2">Library</span></h1></div>
+<div id="splash" role="img" aria-label="Catherine's Library"><div class="spbg"></div><h1 class="sp"><span class="t1">CATHERINE'S</span><span class="t2">Library</span></h1></div>
 <div id="scene" aria-hidden="true"></div>
 
 <div class="app">
@@ -940,7 +943,7 @@ const pageTurn=()=>{
   const css=pts=>pts.length>2?`polygon(${pts.map(p=>p.x.toFixed(1)+'px '+p.y.toFixed(1)+'px').join(',')})`:'polygon(0 0,0 0,0 0)';
   const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2,T=1500,t0=performance.now();
   const step=now=>{
-    const k=Math.min(1,(now-t0)/T),e=ease(k),D={x:C.x+dir.x*L*e,y:C.y+dir.y*L*e},n={x:D.x-C.x,y:D.y-C.y},M={x:(C.x+D.x)/2,y:(C.y+D.y)/2},nn=n.x*n.x+n.y*n.y||1;
+    const k=Math.min(1,Math.max(.012,(now-t0)/T)),e=Math.max(.0015,ease(k)),D={x:C.x+dir.x*L*e,y:C.y+dir.y*L*e},n={x:D.x-C.x,y:D.y-C.y},M={x:(C.x+D.x)/2,y:(C.y+D.y)/2},nn=n.x*n.x+n.y*n.y||1;
     const f=p=>(p.x-M.x)*n.x+(p.y-M.y)*n.y;
     const keep=clip(rect,f),lift=clip(rect,p=>-f(p)),refl=lift.map(p=>{const s=2*f(p)/nn;return {x:p.x-s*n.x,y:p.y-s*n.y}});
     sp.style.clipPath=css(keep);flap.style.clipPath=css(refl);
@@ -952,8 +955,8 @@ const pageTurn=()=>{
 };
 document.body.classList.add('splashing');
 // start the title only once the photo is ready, so nothing pops in mid-animation
-let t=null;const go=()=>{if(sp.classList.contains('go'))return;requestAnimationFrame(()=>{sp.classList.add('go');t=setTimeout(pageTurn,3000)})};
-{const bgUrl=getComputedStyle(sp).backgroundImage.replace(/^url\(["']?|["']?\)$/g,'');const im=new Image();im.onload=im.onerror=()=>(im.decode?im.decode().catch(()=>{}):Promise.resolve()).then(go);im.src=bgUrl;setTimeout(go,900)}
+let t=null;const go=()=>{if(sp.classList.contains('go'))return;sp.style.clipPath=`polygon(0px 0px,${innerWidth}px 0px,${innerWidth}px ${innerHeight}px,0px ${innerHeight}px)`;requestAnimationFrame(()=>{sp.classList.add('go');t=setTimeout(pageTurn,3000)})};
+{const bgUrl=getComputedStyle(sp.querySelector('.spbg')).backgroundImage.replace(/^url\(["']?|["']?\)$/g,'');const im=new Image();im.onload=im.onerror=()=>(im.decode?im.decode().catch(()=>{}):Promise.resolve()).then(()=>{sp.classList.add('ready');setTimeout(go,250)});im.src=bgUrl;setTimeout(()=>{sp.classList.add('ready');go()},1200)}
 sp.addEventListener('click',()=>{clearTimeout(t);pageTurn()})}
 connect();
 {const load=()=>{const s=document.createElement('script');s.type='module';s.src='sync.js';document.body.appendChild(s)};if(document.getElementById('splash')){addEventListener('splashdone',load,{once:true});setTimeout(load,7000)}else load()}
