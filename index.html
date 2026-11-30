@@ -178,6 +178,9 @@ textarea{resize:vertical;min-height:80px}
 .rtb{display:flex;gap:6px;margin:10px 0 8px}
 .rtb button{width:44px;height:40px;border:1px solid var(--line);border-radius:10px;background:light-dark(#fff,#15131a);font:17px Georgia,serif;color:var(--ink)}
 .rtb button[aria-pressed=true]{background:var(--wineS);color:#fff;border-color:var(--wineS)}
+.rtewrap{position:relative}
+.rcount{display:block;text-align:right;margin-top:6px;padding-right:4px;font:600 12px/1 Cinzel,"Noto Serif TC",Georgia,serif;letter-spacing:.04em;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rcount.near{color:#a0662a}.rcount.full{color:#b3261e}
 .rte{min-height:220px;max-height:55vh;overflow:auto;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:light-dark(#fff,#15131a);font:17px/1.75 "Noto Serif TC",Georgia,serif;outline:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .rte:focus{border-color:var(--grey);box-shadow:0 0 0 3px light-dark(#0000000f,#ffffff14)}
 .rte:empty::before{content:attr(data-ph);color:var(--mute);font-style:italic;pointer-events:none}
@@ -570,6 +573,7 @@ function notesHTML(ns){return ns.length?ns.map(n=>`<li><span class="pg">${n.page
 let reflFor=null;
 function openBook(id){
   if(reflFor!==id){reflEditing=false;reflFor=id}
+  setTimeout(updateReflCount,0);
   const b=books[id];if(!b)return;openId=id;
   const notes=(b.notes||[]).slice().sort((a,c)=>(a.page??0)-(c.page??0));
   const reads=(b.reads||[]).filter(r=>r.end);
@@ -615,20 +619,47 @@ function cleanRich(html){
 }
 const richEmpty=h=>!String(h||'').replace(/<[^>]*>/g,'').replace(/&nbsp;|\s/g,'');
 let reflEditing=false;
+/* word count: each Chinese/Japanese/Korean character counts as 1, each English word or number counts as 1 */
+const REFL_MAX=2000,CJK_RE=/[㐀-鿿豈-﫿぀-ヿ가-힯]/g,WORD_RE=/[A-Za-z0-9À-ɏ]+(?:['’\-][A-Za-z0-9À-ɏ]+)*/g;
+const countWords=t=>{t=String(t||'');return (t.match(CJK_RE)||[]).length+(t.replace(CJK_RE,' ').match(WORD_RE)||[]).length};
+function clipToWords(t,n){if(n<=0)return '';let c=0,out='';const re=/[㐀-鿿豈-﫿぀-ヿ가-힯]|[A-Za-z0-9À-ɏ]+(?:['’\-][A-Za-z0-9À-ɏ]+)*|[\s\S]/g;let m;
+  while((m=re.exec(t))){const tok=m[0];if(CJK_RE.test(tok)||/^[A-Za-z0-9À-ɏ]/.test(tok)){CJK_RE.lastIndex=0;if(c>=n)break;c++}CJK_RE.lastIndex=0;out+=tok}return out}
+let composing=false;
+function trimRefl(ed){
+  let over=countWords(ed.textContent)-REFL_MAX;if(over<=0)return false;
+  const walker=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT),nodes=[];let n;while((n=walker.nextNode()))nodes.push(n);
+  for(let i=nodes.length-1;i>=0&&over>0;i--){const t=nodes[i].textContent,keep=countWords(t)-over;
+    if(keep<=0){over-=countWords(t);nodes[i].textContent=''}else{nodes[i].textContent=clipToWords(t,keep).replace(/\s+$/,'');over=0}}
+  const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);
+  return true;
+}
+function updateReflCount(){
+  const ed=$('#reflEd'),el=$('#reflCount');if(!ed||!el)return;
+  if(!composing&&trimRefl(ed))toast(`Reflections can be up to ${REFL_MAX} words`);
+  const n=countWords(ed.textContent);el.textContent=`${n.toLocaleString('en-US')} / ${REFL_MAX.toLocaleString('en-US')}`;
+  el.classList.toggle('near',n>=REFL_MAX*.9&&n<REFL_MAX);el.classList.toggle('full',n>=REFL_MAX);
+}
+document.addEventListener('input',e=>{if(e.target.id==='reflEd')updateReflCount()});
+document.addEventListener('compositionstart',e=>{if(e.target.id==='reflEd')composing=true});
+document.addEventListener('compositionend',e=>{if(e.target.id==='reflEd'){composing=false;setTimeout(updateReflCount,0)}});
+document.addEventListener('beforeinput',e=>{if(e.target.id!=='reflEd'||e.isComposing)return;
+  if(/^insert(Text|ReplacementText)$/.test(e.inputType)&&countWords(e.target.textContent)>=REFL_MAX&&countWords(e.data||'')>0){
+    const sel=getSelection();if(sel&&sel.isCollapsed){e.preventDefault();toast(`Reflections can be up to ${REFL_MAX} words`)}}});
 function reflectionHTML(b){
   const has=!richEmpty(b.reflection);
   if(has&&!reflEditing)return `<div class="sec refl"><div class="reflhead"><h4>Reading reflection</h4><button class="linkbtn" data-refedit>Edit</button></div>
     <div class="reflview">${cleanRich(b.reflection)}</div>${b.reflectionAt?`<p class="note reflmeta">Written ${esc(fmtDate(dayKey(b.reflectionAt)))}</p>`:''}</div>`;
   return `<div class="sec refl"><h4>Reading reflection</h4>
     <div class="rtb" role="toolbar" aria-label="Text style"><button type="button" data-fmt="bold" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="underline" aria-label="Underline"><u>U</u></button></div>
-    <div class="rte" id="reflEd" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Reading reflection" data-ph="How did this book change you? What will you remember?">${has?cleanRich(b.reflection):''}</div>
+    <div class="rtewrap"><div class="rte" id="reflEd" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Reading reflection" aria-describedby="reflCount" data-ph="How did this book change you? What will you remember?">${has?cleanRich(b.reflection):''}</div>
+    <span class="rcount" id="reflCount" aria-live="polite">0 / ${REFL_MAX}</span></div>
     <div class="acts"><button class="btn pri" data-refsave>Save</button>${has?'<button class="btn ghost" data-refcancel>Cancel</button>':''}</div></div>`;
 }
 function syncFmt(){document.querySelectorAll('.rtb [data-fmt]').forEach(x=>{let on=false;try{on=document.queryCommandState(x.dataset.fmt)}catch(e){}x.setAttribute('aria-pressed',on)})}
 document.addEventListener('selectionchange',()=>{if($('#reflEd'))syncFmt()});
 document.addEventListener('mousedown',e=>{if(e.target.closest('.rtb [data-fmt]'))e.preventDefault()});
 document.addEventListener('keydown',e=>{if(!e.target.closest||!e.target.closest('#reflEd'))return;const k=e.key.toLowerCase();if((e.metaKey||e.ctrlKey)&&['b','i','u'].includes(k)){e.preventDefault();document.execCommand({b:'bold',i:'italic',u:'underline'}[k]);syncFmt()}});
-document.addEventListener('paste',e=>{if(!e.target.closest||!e.target.closest('#reflEd'))return;e.preventDefault();e.stopPropagation();const t=(e.clipboardData||window.clipboardData).getData('text/plain');document.execCommand('insertText',false,t)},true);
+document.addEventListener('paste',e=>{if(!e.target.closest||!e.target.closest('#reflEd'))return;e.preventDefault();e.stopPropagation();let t=(e.clipboardData||window.clipboardData).getData('text/plain');const sel=getSelection(),cur=countWords(e.target.closest('#reflEd').textContent)-countWords(sel?sel.toString():''),room=REFL_MAX-cur;if(countWords(t)>room){t=clipToWords(t,room);toast(`Pasted text was shortened to stay within ${REFL_MAX} words`)}if(t)document.execCommand('insertText',false,t);updateReflCount()},true);
 function addSheet(prefill){
   openSheet(`<div class="sh-top"><h2>Add a book</h2><button class="x" data-close aria-label="Close">×</button></div>
   <form class="searchrow" id="sf"><input id="sq" type="search" placeholder="Title, author or ISBN — 中文也可以" aria-label="Search for a book" value="${esc(prefill||'')}" autofocus><button class="btn pri">Search</button></form>
@@ -752,7 +783,7 @@ document.addEventListener('click',e=>{
   if('fmt' in d){const ed=$('#reflEd');if(ed){ed.focus();document.execCommand(d.fmt);syncFmt()}return}
   if('refedit' in d){reflEditing=true;openBook(b.id);setTimeout(()=>{const ed=$('#reflEd');if(ed){ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r)}},30);return}
   if('refcancel' in d){reflEditing=false;openBook(b.id);return}
-  if('refsave' in d){const html=cleanRich($('#reflEd').innerHTML);b.reflection=richEmpty(html)?'':html;b.reflectionAt=b.reflection?Date.now():null;b.updatedAt=Date.now();reflEditing=false;persist();openBook(b.id);toast(b.reflection?'Reflection saved':'Reflection cleared');return}
+  if('refsave' in d){if(countWords($('#reflEd').textContent)>REFL_MAX){trimRefl($('#reflEd'))}const html=cleanRich($('#reflEd').innerHTML);b.reflection=richEmpty(html)?'':html;b.reflectionAt=b.reflection?Date.now():null;b.updatedAt=Date.now();reflEditing=false;persist();openBook(b.id);toast(b.reflection?'Reflection saved':'Reflection cleared');return}
   if('addnote' in d){const text=$('#nText').value.trim();if(!text)return $('#nText').focus();b.notes=b.notes||[];b.notes.push({id:uid(),page:$('#nPage').value===''?null:+$('#nPage').value,kind:$('#nKind').value,text,at:Date.now()});persist();openBook(b.id);toast('Note added');return}
   if('rmcover' in d){delete b.coverUrl;delete b.coverData;persist();render();openBook(b.id);return}
   if('findcover' in d)return coverPicker(b);
