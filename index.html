@@ -159,7 +159,16 @@ h1 .t2{font:500 clamp(12px,2.4vw,17px)/1 Montserrat,Inter,sans-serif;letter-spac
 .nl li:last-child{border:0}
 .pg{flex:none;width:54px;color:var(--mute);font-size:13px;text-align:right;white-space:nowrap;padding-top:2px}
 .q{font-family:Cinzel,"Noto Serif TC",Georgia,serif;font-style:italic;border-left:3px solid var(--brass);padding-left:10px}
-.del{margin-left:auto;border:0;background:none;color:var(--mute);min-width:36px;font-size:20px}
+.nacts{margin-left:auto;display:flex;align-items:flex-start;flex:none}
+.del{border:0;background:none;color:var(--mute);min-width:36px;min-height:36px;font-size:20px}
+.share{border:0;background:none;color:var(--mute);min-width:36px;min-height:36px;display:grid;place-items:center}
+.share:hover,.del:hover{color:var(--ink)}
+.shprev{display:flex;justify-content:center;margin:16px 0 4px}
+.shprev img{display:block;max-width:100%;max-height:min(40vh,420px);border-radius:10px;box-shadow:0 10px 30px #0004;background:#222}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.chips button{border:1px solid var(--line);background:light-dark(#fff,#15131a);border-radius:99px;padding:8px 14px;min-height:40px;font:600 13px Cinzel,"Noto Serif TC",Georgia,serif;letter-spacing:.03em;color:var(--ink)}
+.chips button[aria-pressed=true]{background:var(--wineS);color:#fff;border-color:var(--wineS)}
+.chiplbl{font-size:13px;color:var(--mute);margin:14px 0 0}
 .src{font-size:12px;color:var(--mute);display:block;margin-top:2px}
 .btn{border:0;background:var(--line);border-radius:12px;padding:11px 18px;min-height:44px;font-weight:600}
 .btn.pri{background:var(--wineS);color:#fff}
@@ -583,7 +592,7 @@ const dlg=$('#dlg');
 function openSheet(h){$('#sh').innerHTML=h;if(!dlg.open)dlg.showModal()}
 function closeSheet(){stopScan();dlg.close();openId=null}
 function starsHTML(v){return `<div class="stars" role="group" aria-label="Rating">${[1,2,3,4,5].map(i=>{const f=Math.max(0,Math.min(1,v-i+1));return `<span class="star"><span class="f" style="width:${f*100}%"></span><button data-rate="${i-.5}" aria-label="${i-.5} stars"></button><button data-rate="${i}" aria-label="${i} stars"></button></span>`}).join('')}</div>`}
-function notesHTML(ns){return ns.length?ns.map(n=>`<li><span class="pg">${n.page!=null?'p. '+esc(n.page):''}</span><span class="${n.kind==='quote'?'q':''}" style="white-space:pre-wrap">${esc(n.text)}</span><button class="del" data-delnote="${esc(n.id)}" aria-label="Delete note">×</button></li>`).join(''):'<li class="note">No notes yet</li>'}
+function notesHTML(ns){return ns.length?ns.map(n=>`<li><span class="pg">${n.page!=null?'p. '+esc(n.page):''}</span><span class="${n.kind==='quote'?'q':''}" style="white-space:pre-wrap">${esc(n.text)}</span><span class="nacts"><button class="share" data-sharenote="${esc(n.id)}" aria-label="Share as image"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><button class="del" data-delnote="${esc(n.id)}" aria-label="Delete note">×</button></span></li>`).join(''):'<li class="note">No notes yet</li>'}
 let reflFor=null;
 function openBook(id){
   if(reflFor!==id){reflEditing=false;revEditing=false;reflFor=id}
@@ -678,6 +687,85 @@ document.addEventListener('selectionchange',()=>{if($('#reflEd'))syncFmt()});
 document.addEventListener('mousedown',e=>{if(e.target.closest('.rtb [data-fmt]'))e.preventDefault()});
 document.addEventListener('keydown',e=>{if(!e.target.closest||!e.target.closest('#reflEd'))return;const k=e.key.toLowerCase();if((e.metaKey||e.ctrlKey)&&['b','i','u'].includes(k)){e.preventDefault();document.execCommand({b:'bold',i:'italic',u:'underline'}[k]);syncFmt()}});
 document.addEventListener('paste',e=>{if(!e.target.closest||!e.target.closest('#reflEd'))return;e.preventDefault();e.stopPropagation();let t=(e.clipboardData||window.clipboardData).getData('text/plain');const sel=getSelection(),cur=countWords(e.target.closest('#reflEd').textContent)-countWords(sel?sel.toString():''),room=REFL_MAX-cur;if(countWords(t)>room){t=clipToWords(t,room);toast(`Pasted text was shortened to stay within ${REFL_MAX} words`)}if(t)document.execCommand('insertText',false,t);updateReflCount()},true);
+/* ---------- share a note or quote as an image ---------- */
+const SHARE_FMT={story:{w:1080,h:1920,label:'Story 9:16'},square:{w:1080,h:1080,label:'Post 1:1'}};
+const SHARE_STYLE={photo:'Photo',paper:'Paper',night:'Night'};
+let shareState={fmt:'story',style:'photo',bookId:null,noteId:null,file:null,url:null,busy:0};
+const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});
+function wrapLines(ctx,text,maxW){
+  const out=[];for(const para of String(text).split(/\n/)){
+    const toks=para.match(/[㐀-鿿豈-﫿぀-ヿ가-힯　-〿＀-￯]|[^\s㐀-鿿豈-﫿぀-ヿ가-힯　-〿＀-￯]+|\s+/g)||[''];
+    let line='';for(const t of toks){const test=line+t;
+      if(ctx.measureText(test).width<=maxW||!line.trim()){line=test}else{out.push(line.trim());line=/^\s+$/.test(t)?'':t}}
+    // keep closing punctuation off the start of a line
+    out.push(line.trim());}
+  for(let i=1;i<out.length;i++){const m=out[i].match(/^[，。、；：！？」』）》,.;:!?)]+/);if(m&&out[i-1]){out[i-1]+=m[0];out[i]=out[i].slice(m[0].length)}}
+  return out.filter((l,i,a)=>l||i<a.length-1);
+}
+async function makeShareImage(){
+  const b=books[shareState.bookId],n=b&&(b.notes||[]).find(x=>x.id===shareState.noteId);if(!n)return null;
+  const F=SHARE_FMT[shareState.fmt],S=shareState.style,W=F.w,H=F.h;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const serif='"Noto Serif TC","Cinzel",Georgia,serif',caps='"Cinzel","Noto Serif TC",Georgia,serif';
+  const quote=n.text.trim(),cjk=hasCJK(quote);
+  try{await Promise.all([document.fonts.load(`400 60px "Noto Serif TC"`,quote+b.title),document.fonts.load(`600 40px "Cinzel"`,'ABC©'),document.fonts.load(`400 40px "Cinzel"`,b.title)])}catch(e){}
+  // background
+  const ink=S==='paper'?'#2a2622':'#fbf7f0',sub=S==='paper'?'#6b6258':'#e8dfd2',gold='#c9a45c';
+  if(S==='photo'){
+    try{const img=await loadImg('bg-lounge.jpg');const s=Math.max(W/img.width,H/img.height),iw=img.width*s,ih=img.height*s;x.drawImage(img,(W-iw)/2,(H-ih)*.55,iw,ih)}catch(e){x.fillStyle='#4a4440';x.fillRect(0,0,W,H)}
+    const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'rgba(12,10,9,.62)');g.addColorStop(.5,'rgba(12,10,9,.55)');g.addColorStop(1,'rgba(12,10,9,.75)');x.fillStyle=g;x.fillRect(0,0,W,H);
+  }else if(S==='paper'){x.fillStyle='#f4efe6';x.fillRect(0,0,W,H);
+    const r=x.createRadialGradient(W/2,H/2,H*.1,W/2,H/2,H*.75);r.addColorStop(0,'rgba(255,255,255,.35)');r.addColorStop(1,'rgba(150,130,100,.18)');x.fillStyle=r;x.fillRect(0,0,W,H);
+  }else{const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#24211f');g.addColorStop(1,'#141312');x.fillStyle=g;x.fillRect(0,0,W,H)}
+  // thin gold frame
+  const m=W*.06;x.strokeStyle='rgba(201,164,92,.55)';x.lineWidth=2;x.strokeRect(m,m,W-2*m,H-2*m);
+  // text block
+  const padX=W*.14,maxW=W-2*padX,boxTop=H*(F.h>F.w?.2:.17),boxBottom=H*(F.h>F.w?.74:.72);
+  let fs=cjk?72:68,lines,lh;
+  for(;fs>=30;fs-=2){x.font=`400 ${fs}px ${serif}`;lines=wrapLines(x,quote,maxW);lh=fs*(cjk?1.7:1.5);if(lines.length*lh<=boxBottom-boxTop-fs*1.6)break}
+  const attrFs=Math.max(26,Math.round(fs*.46)),markFs=fs*2.7;
+  const blockH=markFs*.62+lines.length*lh+attrFs*2.6;
+  let y=boxTop+Math.max(0,(boxBottom-boxTop-blockH)/2);
+  x.textAlign='center';x.textBaseline='alphabetic';
+  if(n.kind==='quote'){x.fillStyle=gold;x.font=`400 ${markFs}px Georgia,serif`;x.fillText('“',W/2,y+markFs*.78)}
+  y+=markFs*.62;
+  x.fillStyle=ink;x.font=`400 ${fs}px ${serif}`;
+  lines.forEach((l,i)=>x.fillText(l,W/2,y+lh*(i+.8)));
+  y+=lines.length*lh+attrFs*1.5;
+  // attribution: book and page
+  const ttl=hasCJK(b.title)?`《${b.title}》`:b.title;
+  const attr=`— ${ttl}${n.page!=null&&n.page!==''?(hasCJK(b.title)?`，第 ${n.page} 頁`:`, p. ${n.page}`):''}`;
+  let afs=attrFs;x.font=`italic 400 ${afs}px ${serif}`;while(x.measureText(attr).width>maxW&&afs>20){afs-=1;x.font=`italic 400 ${afs}px ${serif}`}
+  x.fillStyle=sub;x.fillText(attr,W/2,y+afs);
+  if(b.author){x.font=`400 ${Math.round(afs*.82)}px ${caps}`;x.fillStyle=sub;x.globalAlpha=.8;x.fillText(b.author.toUpperCase(),W/2,y+afs*2.35);x.globalAlpha=1}
+  // footer
+  x.font=`600 ${Math.round(W*.024)}px ${caps}`;x.fillStyle=gold;
+  if('letterSpacing' in x)x.letterSpacing='3px';
+  x.fillText('©Catherine’s Library 2026',W/2,H-m-W*.045);
+  if('letterSpacing' in x)x.letterSpacing='0px';
+  return await new Promise(r=>c.toBlob(r,'image/png'));
+}
+async function renderShare(){
+  const my=++shareState.busy,img=$('#shImg');if(img)img.style.opacity=.4;
+  const blob=await makeShareImage();if(my!==shareState.busy||!blob)return;
+  if(shareState.url)URL.revokeObjectURL(shareState.url);
+  shareState.url=URL.createObjectURL(blob);
+  const b=books[shareState.bookId],slug=(b.title||'quote').replace(/[^\w㐀-鿿]+/g,'-').slice(0,40);
+  shareState.file=new File([blob],`${slug}-${shareState.fmt==='story'?'9x16':'1x1'}.png`,{type:'image/png'});
+  const im=$('#shImg');if(im){im.src=shareState.url;im.style.opacity=1}
+  const sb=$('#shGo');if(sb)sb.disabled=false;
+}
+function openShare(bookId,noteId){
+  shareState={...shareState,bookId,noteId,file:null};
+  const canShare=!!(navigator.canShare&&navigator.canShare({files:[new File([''],'x.png',{type:'image/png'})]}));
+  openSheet(`<div class="sh-top"><h2>Share</h2><button class="x" data-back="${esc(bookId)}" aria-label="Back">×</button></div>
+   <p class="chiplbl">Size — Story for Instagram Stories, Post for Instagram or Threads posts</p><div class="chips">${Object.entries(SHARE_FMT).map(([k,v])=>`<button data-shfmt="${k}" aria-pressed="${shareState.fmt===k}">${v.label}</button>`).join('')}</div>
+   <p class="chiplbl">Style</p><div class="chips">${Object.entries(SHARE_STYLE).map(([k,v])=>`<button data-shstyle="${k}" aria-pressed="${shareState.style===k}">${v}</button>`).join('')}</div>
+   <div class="shprev"><img id="shImg" alt="Preview of the share image"></div>
+   <div class="acts" style="justify-content:center">${canShare?'<button class="btn pri" id="shGo" data-shgo disabled>Share…</button>':''}<button class="btn${canShare?'':' pri'}" data-shsave>Save image</button></div>
+   <p class="note" style="text-align:center;margin-top:8px">${canShare?'Share opens your phone’s share menu — pick Instagram (Stories or Feed) or Threads.':'Save the image, then post it from Instagram or Threads.'}</p>`);
+  openId=bookId;renderShare();
+}
 function addSheet(prefill){
   openSheet(`<div class="sh-top"><h2>Add a book</h2><button class="x" data-close aria-label="Close">×</button></div>
   <form class="searchrow" id="sf"><input id="sq" type="search" placeholder="Title, author or ISBN — 中文也可以" aria-label="Search for a book" value="${esc(prefill||'')}" autofocus><button class="btn pri">Search</button></form>
@@ -808,6 +896,11 @@ document.addEventListener('click',e=>{
   if('rmcover' in d){delete b.coverUrl;delete b.coverData;persist();render();openBook(b.id);return}
   if('findcover' in d)return coverPicker(b);
   if('pick' in d){b.coverUrl=httpsOnly(d.pick);delete b.coverData;b.updatedAt=Date.now();persist();render();openBook(b.id);toast('Cover updated');return}
+  if('sharenote' in d)return openShare(b.id,d.sharenote);
+  if('shfmt' in d){shareState.fmt=d.shfmt;document.querySelectorAll('[data-shfmt]').forEach(x=>x.setAttribute('aria-pressed',x===t));const sb=$('#shGo');if(sb)sb.disabled=true;renderShare();return}
+  if('shstyle' in d){shareState.style=d.shstyle;document.querySelectorAll('[data-shstyle]').forEach(x=>x.setAttribute('aria-pressed',x===t));const sb=$('#shGo');if(sb)sb.disabled=true;renderShare();return}
+  if('shgo' in d){const f=shareState.file;if(!f)return;navigator.share({files:[f]}).catch(e=>{if(e&&e.name!=='AbortError')toast("Couldn't open the share menu — try Save image")});return}
+  if('shsave' in d){const f=shareState.file;if(!f)return;const a=document.createElement('a');a.href=shareState.url;a.download=f.name;document.body.appendChild(a);a.click();a.remove();toast('Image saved');return}
   if('delnote' in d){b.notes=(b.notes||[]).filter(n=>n.id!==d.delnote);persist();openBook(b.id);return}
   if('delbook' in d){if(d.sure){delete books[b.id];persist();closeSheet();render();toast('Book deleted')}else{d.sure=1;t.textContent='Tap again to delete'}return}
 });
